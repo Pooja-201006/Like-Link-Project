@@ -1,0 +1,6 @@
+{
+  "name": "LIFE LINK",
+  "description": "Prevent Accidents. Detect Faster. Respond Smarter. Save Lives. Mobile-first road safety and emergency rescue coordination platform.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

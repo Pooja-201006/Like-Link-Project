@@ -1,0 +1,908 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || request.auth.token.email == 'poojapadmaramaraja@gmail.com'
+      );
+    }
+    function isResponder() {
+      return isVerified() && exists(/databases/$(database)/documents/responders/$(request.auth.uid));
+    }
+    function isVerifiedVolunteer() {
+      return isVerified()
+        && exists(/databases/$(database)/documents/volunteerDirectory/$(request.auth.uid))
+        && get(/databases/$(database)/documents/volunteerDirectory/$(request.auth.uid)).data.verificationStatus == 'verified'
+        && get(/databases/$(database)/documents/volunteerDirectory/$(request.auth.uid)).data.authorized == true
+        && get(/databases/$(database)/documents/volunteerDirectory/$(request.auth.uid)).data.hasFirstAidTraining == true;
+    }
+    function isAmbulanceOperator() {
+      return isVerified() && exists(/databases/$(database)/documents/ambulanceOperators/$(request.auth.uid));
+    }
+    function isHospitalAdminFor(hospitalId) {
+      return isVerified()
+        && exists(/databases/$(database)/documents/hospitalAdmins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/hospitalAdmins/$(request.auth.uid)).data.hospitalId == hospitalId;
+    }
+    function isValidQrToken(token) {
+      return token is string && token.size() == 51 && token.matches('^qr_[a-f0-9]{48}$');
+    }
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+    function isValidLat(val) {
+      return val is number && val >= -90 && val <= 90;
+    }
+    function isValidLng(val) {
+      return val is number && val >= -180 && val <= 180;
+    }
+    function userDocExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && isValidStr(data.name, 1, 100)
+        && isValidStr(data.email, 0, 160)
+        && isValidStr(data.phone, 0, 30)
+        && (!('bloodType' in data) || (data.bloodType is string && data.bloodType.size() <= 10 && data.bloodType in ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown']))
+        && (!('allergies' in data) || isValidStr(data.allergies, 0, 300))
+        && (!('medicalNotes' in data) || isValidStr(data.medicalNotes, 0, 500))
+        && (!('vehicleMakeModel' in data) || isValidStr(data.vehicleMakeModel, 0, 100))
+        && (!('vehiclePlate' in data) || isValidStr(data.vehiclePlate, 0, 30))
+        && (!('vehicleColor' in data) || isValidStr(data.vehicleColor, 0, 40))
+        && (!('contactsShareConsent' in data) || data.contactsShareConsent is bool)
+        && data.locationConsent is bool
+        && data.fcmEnabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: EmergencyContact
+    function isValidEmergencyContact(data, userId) {
+      return data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && isValidStr(data.name, 1, 100)
+        && isValidStr(data.phone, 3, 30)
+        && isValidStr(data.relationship, 0, 50)
+        && data.isPrimary is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Journey
+    function isValidJourney(data, userId) {
+      return data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.status in ['active', 'completed']
+        && isValidLat(data.startLat)
+        && isValidLng(data.startLng)
+        && (!('endLat' in data) || isValidLat(data.endLat))
+        && (!('endLng' in data) || isValidLng(data.endLng))
+        && data.lastRiskStatus in ['safe', 'warning', 'emergency']
+        && data.startedAt is timestamp
+        && (!('endedAt' in data) || data.endedAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: EmergencyEvent
+    function isValidEmergencyEvent(data, userId) {
+      return data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.status in ['countdown', 'active', 'cancelled_false_alarm', 'resolved']
+        && (!('lat' in data) || isValidLat(data.lat))
+        && (!('lng' in data) || isValidLng(data.lng))
+        && isValidStr(data.notes, 0, 300)
+        && (!('triggerSource' in data) || data.triggerSource in ['manual_sos', 'crash_detection', 'test_crash_detection'])
+        && (!('isTestEvent' in data) || data.isTestEvent is bool)
+        && (!('peakAccelMs2' in data) || (data.peakAccelMs2 is number && data.peakAccelMs2 >= 0 && data.peakAccelMs2 <= 500))
+        && (!('peakGyroDegPerSec' in data) || (data.peakGyroDegPerSec is number && data.peakGyroDegPerSec >= 0 && data.peakGyroDegPerSec <= 2000))
+        && (!('signalsTriggered' in data) || isValidStr(data.signalsTriggered, 0, 160))
+        && (!('sensorConfidence' in data) || data.sensorConfidence in ['multi_sensor', 'accelerometer_only', 'simulated', 'manual'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('resolvedAt' in data) || data.resolvedAt is timestamp);
+    }
+
+    // Validation Blueprint: RiskZone (with optional speed recommendations & road geometry)
+    function isValidRiskZone(data) {
+      return data.createdBy is string
+        && isValidId(data.createdBy)
+        && isValidStr(data.title, 2, 100)
+        && data.category in [
+          'accident_prone',
+          'dangerous_curve',
+          'narrow_road',
+          'poor_road_condition',
+          'school_zone',
+          'hospital_zone',
+          'highway_junction',
+          'pedestrian_crossing'
+        ]
+        && data.severity in ['high', 'moderate', 'caution', 'safe']
+        && isValidStr(data.locationLabel, 0, 160)
+        && isValidStr(data.description, 0, 300)
+        && isValidStr(data.sourceInfo, 0, 160)
+        && (!('recommendedSpeedKmh' in data) || data.recommendedSpeedKmh == null || (data.recommendedSpeedKmh is number && data.recommendedSpeedKmh >= 5 && data.recommendedSpeedKmh <= 160))
+        && (!('speedDataVerified' in data) || data.speedDataVerified is bool)
+        && (!('geometryType' in data) || data.geometryType in ['none', 'sharp_curve', 'junction', 'road_bend', 'narrow_road', 'steep_slope'])
+        && (!('geometryIsDemo' in data) || data.geometryIsDemo is bool)
+        && data.isDemo is bool
+        && isValidLat(data.lat)
+        && isValidLng(data.lng)
+        && data.verified is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ResponderRecord
+    function isValidResponderRecord(data, responderId) {
+      return data.uid is string
+        && data.uid == responderId
+        && isValidId(data.uid)
+        && data.role == 'responder'
+        && isValidStr(data.organization, 2, 120)
+        && data.grantedBy is string
+        && data.grantedBy == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: QrProfile (non-guessable emergency responder profile)
+    function isValidQrProfile(data, tokenId) {
+      return isValidQrToken(tokenId)
+        && data.token == tokenId
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.enabled is bool
+        && data.consentAccepted is bool
+        && data.showName is bool
+        && isValidStr(data.displayName, 0, 100)
+        && data.showContacts is bool
+        && data.contacts is list
+        && data.contacts.size() <= 10
+        && data.showBloodGroup is bool
+        && (data.bloodGroup is string && data.bloodGroup.size() <= 10 && data.bloodGroup in ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'])
+        && data.showMedicalAlerts is bool
+        && isValidStr(data.medicalAlerts, 0, 850)
+        && data.showVehicleDetails is bool
+        && isValidStr(data.vehicleMakeModel, 0, 100)
+        && isValidStr(data.vehiclePlate, 0, 30)
+        && isValidStr(data.vehicleColor, 0, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: VolunteerProfile (private PII + training + verification)
+    function isValidVolunteerProfile(data, volunteerId) {
+      return data.uid is string
+        && data.uid == volunteerId
+        && isValidId(data.uid)
+        && isValidStr(data.name, 1, 100)
+        && isValidStr(data.phone, 3, 30)
+        && isValidStr(data.bio, 0, 300)
+        && isValidStr(data.firstAidTraining, 0, 240)
+        && isValidStr(data.certificationId, 0, 80)
+        && data.hasFirstAidTraining is bool
+        && data.verificationStatus in ['pending', 'verified', 'rejected', 'revoked']
+        && data.authorized is bool
+        && data.isTestVolunteer is bool
+        && data.availability in ['available', 'unavailable', 'request_received', 'accepted', 'en_route', 'arrived', 'completed']
+        && data.locationConsent is bool
+        && (!('lat' in data) || isValidLat(data.lat))
+        && (!('lng' in data) || isValidLng(data.lng))
+        && (!('fcmToken' in data) || isValidStr(data.fcmToken, 0, 512))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: VolunteerDirectoryEntry (PII-free dispatch directory)
+    function isValidVolunteerDirectoryEntry(data, volunteerId) {
+      return data.uid is string
+        && data.uid == volunteerId
+        && isValidId(data.uid)
+        && isValidStr(data.name, 1, 100)
+        && isValidStr(data.trainingLabel, 0, 160)
+        && data.hasFirstAidTraining is bool
+        && data.verificationStatus in ['verified', 'revoked']
+        && data.authorized is bool
+        && data.isTestVolunteer is bool
+        && data.availability in ['available', 'unavailable', 'request_received', 'accepted', 'en_route', 'arrived', 'completed']
+        && data.locationConsent is bool
+        && (!('lat' in data) || isValidLat(data.lat))
+        && (!('lng' in data) || isValidLng(data.lng))
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: DispatchIncident (no victim medical info)
+    function isValidDispatchIncident(data, incidentId) {
+      return data.incidentId is string
+        && data.incidentId == incidentId
+        && isValidId(data.incidentId)
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.status in ['open', 'active', 'resolved', 'cancelled']
+        && isValidLat(data.lat)
+        && isValidLng(data.lng)
+        && data.radiusKm is number && data.radiusKm >= 1 && data.radiusKm <= 50
+        && data.isTestEvent is bool
+        && data.triggerSource in ['manual_sos', 'crash_detection', 'test_crash_detection', 'rescuemesh_test']
+        && (!('emergencyEventId' in data) || isValidStr(data.emergencyEventId, 0, 128))
+        && data.fcmStatus in ['pending', 'sent', 'not_configured', 'no_tokens', 'failed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('resolvedAt' in data) || data.resolvedAt is timestamp);
+    }
+
+    // Validation Blueprint: DispatchResponse (no victim medical info)
+    function isValidDispatchResponse(data, responseId) {
+      return data.responseId is string
+        && data.responseId == responseId
+        && isValidId(data.responseId)
+        && data.incidentId is string
+        && isValidId(data.incidentId)
+        && data.incidentOwnerId is string
+        && isValidId(data.incidentOwnerId)
+        && data.volunteerId is string
+        && isValidId(data.volunteerId)
+        && isValidStr(data.volunteerName, 1, 100)
+        && isValidStr(data.trainingLabel, 0, 160)
+        && data.isTestVolunteer is bool
+        && data.isTestIncident is bool
+        && data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 500
+        && isValidLat(data.incidentLat)
+        && isValidLng(data.incidentLng)
+        && data.status in ['request_received', 'accepted', 'declined', 'en_route', 'arrived', 'completed']
+        && data.fcmDeliveryStatus in ['pending', 'sent', 'not_configured', 'no_token', 'failed']
+        && isValidStr(data.notes, 0, 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AmbulanceOperatorRecord
+    function isValidAmbulanceOperatorRecord(data, operatorId) {
+      return data.uid is string
+        && data.uid == operatorId
+        && isValidId(data.uid)
+        && data.role == 'ambulance_operator'
+        && isValidStr(data.organization, 2, 120)
+        && data.grantedBy is string
+        && data.grantedBy == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: HospitalAdminRecord
+    function isValidHospitalAdminRecord(data, hospitalAdminId) {
+      return data.uid is string
+        && data.uid == hospitalAdminId
+        && isValidId(data.uid)
+        && data.role == 'hospital_admin'
+        && isValidId(data.hospitalId)
+        && isValidStr(data.organization, 2, 120)
+        && data.grantedBy is string
+        && data.grantedBy == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: AmbulanceUnit
+    function isValidAmbulanceUnit(data, ambulanceId) {
+      return data.ambulanceId is string
+        && data.ambulanceId == ambulanceId
+        && isValidId(data.ambulanceId)
+        && data.operatorId is string
+        && isValidId(data.operatorId)
+        && isValidStr(data.driverName, 1, 100)
+        && isValidStr(data.driverCallsign, 1, 60)
+        && data.availability in ['available', 'requested', 'assigned', 'en_route', 'arrived', 'completed', 'offline']
+        && data.requestStatus in ['none', 'pending', 'accepted', 'rejected']
+        && isValidLat(data.lat)
+        && isValidLng(data.lng)
+        && isValidStr(data.assignedIncidentId, 0, 128)
+        && isValidStr(data.assignedOwnerId, 0, 128)
+        && (!('incidentLat' in data) || data.incidentLat == null || isValidLat(data.incidentLat))
+        && (!('incidentLng' in data) || data.incidentLng == null || isValidLng(data.incidentLng))
+        && isValidStr(data.destinationHospitalId, 0, 128)
+        && isValidStr(data.destinationName, 0, 120)
+        && (!('etaMinutes' in data) || data.etaMinutes == null || (data.etaMinutes is number && data.etaMinutes >= 0 && data.etaMinutes <= 600))
+        && (!('requestedAt' in data) || data.requestedAt == null || data.requestedAt is timestamp)
+        && (!('acceptedAt' in data) || data.acceptedAt == null || data.acceptedAt is timestamp)
+        && (!('arrivedAt' in data) || data.arrivedAt == null || data.arrivedAt is timestamp)
+        && data.isSimulated is bool
+        && data.isDemo is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: HospitalRecord
+    function isValidHospitalRecord(data, hospitalId) {
+      return data.hospitalId is string
+        && data.hospitalId == hospitalId
+        && isValidId(data.hospitalId)
+        && isValidStr(data.name, 2, 120)
+        && isValidStr(data.locationLabel, 0, 180)
+        && isValidLat(data.lat)
+        && isValidLng(data.lng)
+        && data.emergencyDeptAvailable is bool
+        && data.traumaCareAvailable is bool
+        && data.icuAvailable is bool
+        && (!('icuBedsReported' in data) || data.icuBedsReported == null || (data.icuBedsReported is number && data.icuBedsReported >= 0 && data.icuBedsReported <= 5000))
+        && data.traumaTeamAvailable is bool
+        && isValidStr(data.contactPhone, 0, 40)
+        && isValidStr(data.contactEmail, 0, 120)
+        && data.isSampleData is bool
+        && data.availabilityIsSimulated is bool
+        && isValidStr(data.dataSourceLabel, 0, 180)
+        && isValidId(data.lastUpdatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: UserDirectoryEntry (PII-free counter entry)
+    function isValidUserDirectoryEntry(data, userId) {
+      return data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.locationConsent is bool
+        && data.hasVehicle is bool
+        && data.registeredAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: RoadHazard
+    function isValidRoadHazard(data, hazardId) {
+      return data.hazardId is string
+        && data.hazardId == hazardId
+        && isValidId(data.hazardId)
+        && data.reportedBy is string
+        && isValidId(data.reportedBy)
+        && isValidStr(data.title, 2, 100)
+        && data.category in [
+          'accident_prone',
+          'dangerous_curve',
+          'narrow_road',
+          'poor_road_condition',
+          'school_zone',
+          'hospital_zone',
+          'highway_junction',
+          'pedestrian_crossing'
+        ]
+        && data.severity in ['high', 'moderate', 'caution', 'safe']
+        && isValidStr(data.locationLabel, 0, 160)
+        && isValidStr(data.description, 0, 300)
+        && isValidLat(data.lat)
+        && isValidLng(data.lng)
+        && data.status in ['open', 'investigating', 'resolved', 'dismissed']
+        && data.weatherRelated is bool
+        && isValidStr(data.sourceInfo, 0, 160)
+        && data.isDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: WeatherRiskReport
+    function isValidWeatherRiskReport(data, reportId) {
+      return data.reportId is string
+        && data.reportId == reportId
+        && isValidId(data.reportId)
+        && data.reportedBy is string
+        && isValidId(data.reportedBy)
+        && isValidStr(data.locationLabel, 0, 160)
+        && isValidLat(data.lat)
+        && isValidLng(data.lng)
+        && isValidStr(data.condition, 2, 80)
+        && data.severity in ['high', 'moderate', 'caution']
+        && (!('rainfallMm' in data) || data.rainfallMm == null || (data.rainfallMm is number && data.rainfallMm >= 0 && data.rainfallMm <= 1000))
+        && (!('windSpeedKmh' in data) || data.windSpeedKmh == null || (data.windSpeedKmh is number && data.windSpeedKmh >= 0 && data.windSpeedKmh <= 500))
+        && (!('visibilityMeters' in data) || data.visibilityMeters == null || (data.visibilityMeters is number && data.visibilityMeters >= 0 && data.visibilityMeters <= 200000))
+        && isValidStr(data.source, 0, 80)
+        && isValidStr(data.summary, 0, 300)
+        && data.isDemo is bool
+        && data.createdAt is timestamp;
+    }
+
+    // /admins/{adminId} - Server/Console managed RBAC records
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isOwner(adminId);
+      allow list, create, update, delete: if false;
+    }
+
+    // /responders/{responderId} - Admin-managed authorized emergency responder RBAC records
+    match /responders/{responderId} {
+      allow get: if isValidId(responderId) && (isOwner(responderId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(responderId)
+        && isAdmin()
+        && incoming().keys().hasAll(['uid', 'role', 'organization', 'grantedBy', 'createdAt'])
+        && incoming().keys().hasOnly(['uid', 'role', 'organization', 'grantedBy', 'createdAt'])
+        && isValidResponderRecord(incoming(), responderId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(responderId) && isAdmin();
+    }
+
+    // /users/{userId} - Private PII Profile
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && incoming().keys().hasAll(['uid', 'name', 'email', 'phone', 'locationConsent', 'fcmEnabled', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'name', 'email', 'phone', 'bloodType', 'allergies', 'medicalNotes', 'vehicleMakeModel', 'vehiclePlate', 'vehicleColor', 'contactsShareConsent', 'locationConsent', 'fcmEnabled', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'bloodType', 'allergies', 'medicalNotes', 'vehicleMakeModel', 'vehiclePlate', 'vehicleColor', 'contactsShareConsent', 'locationConsent', 'fcmEnabled', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // /users/{userId}/emergencyContacts/{contactId}
+      match /emergencyContacts/{contactId} {
+        allow get: if isValidId(userId) && isValidId(contactId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(contactId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['userId', 'name', 'phone', 'relationship', 'isPrimary', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['userId', 'name', 'phone', 'relationship', 'isPrimary', 'createdAt', 'updatedAt'])
+          && isValidEmergencyContact(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userDocExists(userId);
+        allow update: if isValidId(userId) && isValidId(contactId)
+          && isOwner(userId)
+          && isValidEmergencyContact(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'relationship', 'isPrimary', 'updatedAt'])
+          && userDocExists(userId);
+        allow delete: if isValidId(userId) && isValidId(contactId) && isOwner(userId);
+      }
+
+      // /users/{userId}/journeys/{journeyId}
+      match /journeys/{journeyId} {
+        allow get: if isValidId(userId) && isValidId(journeyId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(journeyId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['userId', 'status', 'startLat', 'startLng', 'lastRiskStatus', 'startedAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['userId', 'status', 'startLat', 'startLng', 'lastRiskStatus', 'startedAt', 'updatedAt'])
+          && incoming().status == 'active'
+          && isValidJourney(incoming(), userId)
+          && incoming().startedAt == request.time
+          && incoming().updatedAt == request.time
+          && userDocExists(userId);
+        allow update: if isValidId(userId) && isValidId(journeyId)
+          && isOwner(userId)
+          && isValidJourney(incoming(), userId)
+          && existing().status == 'active'
+          && incoming().userId == existing().userId
+          && incoming().startedAt == existing().startedAt
+          && incoming().startLat == existing().startLat
+          && incoming().startLng == existing().startLng
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().status == 'active'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['lastRiskStatus', 'updatedAt']))
+            || (incoming().status == 'completed'
+              && incoming().endedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'endLat', 'endLng', 'lastRiskStatus', 'endedAt', 'updatedAt']))
+          )
+          && userDocExists(userId);
+        allow delete: if false;
+      }
+
+      // /users/{userId}/emergencies/{emergencyId}
+      match /emergencies/{emergencyId} {
+        allow get: if isValidId(userId) && isValidId(emergencyId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(emergencyId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['userId', 'status', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['userId', 'status', 'lat', 'lng', 'notes', 'triggerSource', 'isTestEvent', 'peakAccelMs2', 'peakGyroDegPerSec', 'signalsTriggered', 'sensorConfidence', 'createdAt', 'updatedAt'])
+          && incoming().status in ['countdown', 'active']
+          && isValidEmergencyEvent(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userDocExists(userId);
+        allow update: if isValidId(userId) && isValidId(emergencyId)
+          && isOwner(userId)
+          && isValidEmergencyEvent(incoming(), userId)
+          && existing().status in ['countdown', 'active']
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (existing().status == 'countdown'
+              && incoming().status == 'active'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lat', 'lng', 'notes', 'updatedAt']))
+            || (incoming().status in ['cancelled_false_alarm', 'resolved']
+              && incoming().resolvedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'resolvedAt', 'updatedAt']))
+          )
+          && userDocExists(userId);
+        allow delete: if false;
+      }
+    }
+
+    // /riskZones/{zoneId} - Admin-managed road risk locations
+    match /riskZones/{zoneId} {
+      allow get: if isValidId(zoneId)
+        && isVerified()
+        && (isAdmin() || resource.data.verified == true || resource.data.isDemo == true || resource.data.createdBy == request.auth.uid);
+      allow list: if isVerified()
+        && (isAdmin() || resource.data.verified == true || resource.data.isDemo == true || resource.data.createdBy == request.auth.uid);
+      allow create: if isValidId(zoneId)
+        && isAdmin()
+        && incoming().keys().hasAll(['createdBy', 'title', 'category', 'severity', 'locationLabel', 'description', 'sourceInfo', 'isDemo', 'lat', 'lng', 'verified', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['createdBy', 'title', 'category', 'severity', 'locationLabel', 'description', 'sourceInfo', 'recommendedSpeedKmh', 'speedDataVerified', 'geometryType', 'geometryIsDemo', 'isDemo', 'lat', 'lng', 'verified', 'createdAt', 'updatedAt'])
+        && incoming().createdBy == request.auth.uid
+        && isValidRiskZone(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(zoneId)
+        && isAdmin()
+        && isValidRiskZone(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'severity', 'locationLabel', 'description', 'sourceInfo', 'recommendedSpeedKmh', 'speedDataVerified', 'geometryType', 'geometryIsDemo', 'isDemo', 'lat', 'lng', 'verified', 'updatedAt']);
+      allow delete: if isValidId(zoneId) && isAdmin();
+    }
+
+    // /qrProfiles/{tokenId} - Non-guessable responder emergency profile
+    match /qrProfiles/{tokenId} {
+      allow get: if isValidQrToken(tokenId)
+        && isVerified()
+        && (
+          resource.data.ownerId == request.auth.uid
+          || ((isResponder() || isAdmin()) && resource.data.enabled == true && resource.data.consentAccepted == true)
+        );
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidQrToken(tokenId)
+        && isOwner(incoming().ownerId)
+        && incoming().keys().hasAll(['token', 'ownerId', 'enabled', 'consentAccepted', 'showName', 'displayName', 'showContacts', 'contacts', 'showBloodGroup', 'bloodGroup', 'showMedicalAlerts', 'medicalAlerts', 'showVehicleDetails', 'vehicleMakeModel', 'vehiclePlate', 'vehicleColor', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['token', 'ownerId', 'enabled', 'consentAccepted', 'showName', 'displayName', 'showContacts', 'contacts', 'showBloodGroup', 'bloodGroup', 'showMedicalAlerts', 'medicalAlerts', 'showVehicleDetails', 'vehicleMakeModel', 'vehiclePlate', 'vehicleColor', 'createdAt', 'updatedAt'])
+        && isValidQrProfile(incoming(), tokenId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidQrToken(tokenId)
+        && isOwner(existing().ownerId)
+        && isValidQrProfile(incoming(), tokenId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().token == existing().token
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'consentAccepted', 'showName', 'displayName', 'showContacts', 'contacts', 'showBloodGroup', 'bloodGroup', 'showMedicalAlerts', 'medicalAlerts', 'showVehicleDetails', 'vehicleMakeModel', 'vehiclePlate', 'vehicleColor', 'updatedAt']);
+      allow delete: if isValidQrToken(tokenId) && isOwner(existing().ownerId);
+    }
+
+    // /volunteers/{volunteerId} - Private volunteer registration & PII (self-verification strictly forbidden)
+    match /volunteers/{volunteerId} {
+      allow get: if isValidId(volunteerId) && (isOwner(volunteerId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(volunteerId)
+        && isValidVolunteerProfile(incoming(), volunteerId)
+        && incoming().keys().hasAll(['uid', 'name', 'phone', 'bio', 'firstAidTraining', 'certificationId', 'hasFirstAidTraining', 'verificationStatus', 'authorized', 'isTestVolunteer', 'availability', 'locationConsent', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'name', 'phone', 'bio', 'firstAidTraining', 'certificationId', 'hasFirstAidTraining', 'verificationStatus', 'authorized', 'isTestVolunteer', 'availability', 'locationConsent', 'lat', 'lng', 'fcmToken', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(volunteerId)
+            && incoming().verificationStatus == 'pending'
+            && incoming().authorized == false
+            && incoming().isTestVolunteer == false)
+          || (isAdmin() && incoming().isTestVolunteer == true)
+        );
+      allow update: if isValidId(volunteerId)
+        && isValidVolunteerProfile(incoming(), volunteerId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(volunteerId)
+            && incoming().verificationStatus == existing().verificationStatus
+            && incoming().authorized == existing().authorized
+            && incoming().isTestVolunteer == existing().isTestVolunteer
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'bio', 'firstAidTraining', 'certificationId', 'hasFirstAidTraining', 'availability', 'locationConsent', 'lat', 'lng', 'fcmToken', 'updatedAt']))
+          || (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'authorized', 'availability', 'hasFirstAidTraining', 'lat', 'lng', 'updatedAt']))
+        );
+      allow delete: if isValidId(volunteerId) && (isOwner(volunteerId) || isAdmin());
+    }
+
+    // /volunteerDirectory/{volunteerId} - PII-free operational directory for verified volunteers only
+    match /volunteerDirectory/{volunteerId} {
+      allow get: if isValidId(volunteerId)
+        && isVerified()
+        && (isAdmin() || isOwner(volunteerId) || (resource.data.verificationStatus == 'verified' && resource.data.authorized == true && resource.data.hasFirstAidTraining == true));
+      allow list: if isVerified()
+        && (isAdmin() || (resource.data.verificationStatus == 'verified' && resource.data.authorized == true && resource.data.hasFirstAidTraining == true));
+      allow create: if isValidId(volunteerId)
+        && isAdmin()
+        && isValidVolunteerDirectoryEntry(incoming(), volunteerId)
+        && incoming().keys().hasAll(['uid', 'name', 'trainingLabel', 'hasFirstAidTraining', 'verificationStatus', 'authorized', 'isTestVolunteer', 'availability', 'locationConsent', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'name', 'trainingLabel', 'hasFirstAidTraining', 'verificationStatus', 'authorized', 'isTestVolunteer', 'availability', 'locationConsent', 'lat', 'lng', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(volunteerId)
+        && isValidVolunteerDirectoryEntry(incoming(), volunteerId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'trainingLabel', 'hasFirstAidTraining', 'verificationStatus', 'authorized', 'availability', 'locationConsent', 'lat', 'lng', 'updatedAt']))
+          || (isOwner(volunteerId)
+            && existing().verificationStatus == 'verified'
+            && existing().authorized == true
+            && existing().hasFirstAidTraining == true
+            && incoming().verificationStatus == existing().verificationStatus
+            && incoming().authorized == existing().authorized
+            && incoming().isTestVolunteer == existing().isTestVolunteer
+            && incoming().hasFirstAidTraining == existing().hasFirstAidTraining
+            && incoming().diff(existing()).affectedKeys().hasOnly(['availability', 'locationConsent', 'lat', 'lng', 'updatedAt']))
+        );
+      allow delete: if isValidId(volunteerId) && isAdmin();
+    }
+
+    // /dispatchIncidents/{incidentId} - Active RescueMesh incidents (ZERO victim medical info)
+    match /dispatchIncidents/{incidentId} {
+      allow get: if isValidId(incidentId)
+        && isVerified()
+        && (resource.data.ownerId == request.auth.uid || isAdmin() || isVerifiedVolunteer());
+      allow list: if isVerified()
+        && (resource.data.ownerId == request.auth.uid || isAdmin() || isVerifiedVolunteer());
+      allow create: if isValidId(incidentId)
+        && isOwner(incoming().ownerId)
+        && isValidDispatchIncident(incoming(), incidentId)
+        && incoming().keys().hasAll(['incidentId', 'ownerId', 'status', 'lat', 'lng', 'radiusKm', 'isTestEvent', 'triggerSource', 'fcmStatus', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['incidentId', 'ownerId', 'status', 'lat', 'lng', 'radiusKm', 'isTestEvent', 'triggerSource', 'emergencyEventId', 'fcmStatus', 'createdAt', 'updatedAt'])
+        && incoming().status in ['open', 'active']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(incidentId)
+        && isValidDispatchIncident(incoming(), incidentId)
+        && incoming().incidentId == existing().incidentId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status in ['open', 'active']
+        && (isOwner(existing().ownerId) || isAdmin())
+        && (
+          (incoming().status in ['open', 'active']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'fcmStatus', 'radiusKm', 'updatedAt']))
+          || (incoming().status in ['resolved', 'cancelled']
+            && incoming().resolvedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolvedAt', 'updatedAt']))
+        );
+      allow delete: if isValidId(incidentId) && isAdmin();
+    }
+
+    // /dispatchResponses/{responseId} - Real-time volunteer response tracking (blocks untrained/unauthorized dispatch)
+    match /dispatchResponses/{responseId} {
+      allow get: if isValidId(responseId)
+        && isVerified()
+        && (resource.data.incidentOwnerId == request.auth.uid || resource.data.volunteerId == request.auth.uid || isAdmin());
+      allow list: if isVerified()
+        && (resource.data.incidentOwnerId == request.auth.uid || resource.data.volunteerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(responseId)
+        && isValidDispatchResponse(incoming(), responseId)
+        && incoming().keys().hasAll(['responseId', 'incidentId', 'incidentOwnerId', 'volunteerId', 'volunteerName', 'trainingLabel', 'isTestVolunteer', 'isTestIncident', 'distanceKm', 'incidentLat', 'incidentLng', 'status', 'fcmDeliveryStatus', 'notes', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['responseId', 'incidentId', 'incidentOwnerId', 'volunteerId', 'volunteerName', 'trainingLabel', 'isTestVolunteer', 'isTestIncident', 'distanceKm', 'incidentLat', 'incidentLng', 'status', 'fcmDeliveryStatus', 'notes', 'createdAt', 'updatedAt'])
+        && incoming().status == 'request_received'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isOwner(incoming().incidentOwnerId) || isAdmin())
+        && exists(/databases/$(database)/documents/dispatchIncidents/$(incoming().incidentId))
+        && get(/databases/$(database)/documents/dispatchIncidents/$(incoming().incidentId)).data.ownerId == incoming().incidentOwnerId
+        && exists(/databases/$(database)/documents/volunteerDirectory/$(incoming().volunteerId))
+        && get(/databases/$(database)/documents/volunteerDirectory/$(incoming().volunteerId)).data.verificationStatus == 'verified'
+        && get(/databases/$(database)/documents/volunteerDirectory/$(incoming().volunteerId)).data.authorized == true
+        && get(/databases/$(database)/documents/volunteerDirectory/$(incoming().volunteerId)).data.hasFirstAidTraining == true;
+      allow update: if isValidId(responseId)
+        && isValidDispatchResponse(incoming(), responseId)
+        && incoming().responseId == existing().responseId
+        && incoming().incidentId == existing().incidentId
+        && incoming().incidentOwnerId == existing().incidentOwnerId
+        && incoming().volunteerId == existing().volunteerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status in ['request_received', 'accepted', 'en_route', 'arrived']
+        && (
+          (isOwner(existing().volunteerId)
+            && isVerifiedVolunteer()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']))
+          || (isAdmin()
+            && existing().isTestVolunteer == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']))
+          || (isOwner(existing().incidentOwnerId)
+            && incoming().status == 'completed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isValidId(responseId) && isAdmin();
+    }
+
+    // /ambulanceOperators/{operatorId} - Admin-managed authorized ambulance operator RBAC records
+    match /ambulanceOperators/{operatorId} {
+      allow get: if isValidId(operatorId) && (isOwner(operatorId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(operatorId)
+        && isAdmin()
+        && incoming().keys().hasAll(['uid', 'role', 'organization', 'grantedBy', 'createdAt'])
+        && incoming().keys().hasOnly(['uid', 'role', 'organization', 'grantedBy', 'createdAt'])
+        && isValidAmbulanceOperatorRecord(incoming(), operatorId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(operatorId) && isAdmin();
+    }
+
+    // /hospitalAdmins/{hospitalAdminId} - Admin-managed hospital admin RBAC records
+    match /hospitalAdmins/{hospitalAdminId} {
+      allow get: if isValidId(hospitalAdminId) && (isOwner(hospitalAdminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(hospitalAdminId)
+        && isAdmin()
+        && incoming().keys().hasAll(['uid', 'role', 'hospitalId', 'organization', 'grantedBy', 'createdAt'])
+        && incoming().keys().hasOnly(['uid', 'role', 'hospitalId', 'organization', 'grantedBy', 'createdAt'])
+        && isValidHospitalAdminRecord(incoming(), hospitalAdminId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(hospitalAdminId) && isAdmin();
+    }
+
+    // /ambulances/{ambulanceId} - Ambulance dispatch units (real or clearly labeled simulated GPS)
+    match /ambulances/{ambulanceId} {
+      allow get: if isValidId(ambulanceId) && isVerified();
+      allow list: if isVerified();
+      allow create: if isValidId(ambulanceId)
+        && isAdmin()
+        && isValidAmbulanceUnit(incoming(), ambulanceId)
+        && incoming().keys().hasAll(['ambulanceId', 'operatorId', 'driverName', 'driverCallsign', 'availability', 'requestStatus', 'lat', 'lng', 'assignedIncidentId', 'assignedOwnerId', 'destinationHospitalId', 'destinationName', 'isSimulated', 'isDemo', 'updatedAt'])
+        && incoming().keys().hasOnly(['ambulanceId', 'operatorId', 'driverName', 'driverCallsign', 'availability', 'requestStatus', 'lat', 'lng', 'assignedIncidentId', 'assignedOwnerId', 'incidentLat', 'incidentLng', 'destinationHospitalId', 'destinationName', 'etaMinutes', 'requestedAt', 'acceptedAt', 'arrivedAt', 'isSimulated', 'isDemo', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(ambulanceId)
+        && isValidAmbulanceUnit(incoming(), ambulanceId)
+        && incoming().ambulanceId == existing().ambulanceId
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isAmbulanceOperator()
+            && existing().operatorId == request.auth.uid
+            && incoming().operatorId == existing().operatorId
+            && incoming().isDemo == existing().isDemo
+            && incoming().diff(existing()).affectedKeys().hasOnly(['availability', 'requestStatus', 'lat', 'lng', 'assignedIncidentId', 'assignedOwnerId', 'incidentLat', 'incidentLng', 'destinationHospitalId', 'destinationName', 'etaMinutes', 'requestedAt', 'acceptedAt', 'arrivedAt', 'updatedAt']))
+          || (isVerified()
+            && existing().availability == 'available'
+            && existing().requestStatus in ['none', 'rejected']
+            && incoming().availability == 'requested'
+            && incoming().requestStatus == 'pending'
+            && incoming().assignedOwnerId == request.auth.uid
+            && incoming().operatorId == existing().operatorId
+            && incoming().isDemo == existing().isDemo
+            && incoming().isSimulated == existing().isSimulated
+            && incoming().diff(existing()).affectedKeys().hasOnly(['availability', 'requestStatus', 'assignedIncidentId', 'assignedOwnerId', 'incidentLat', 'incidentLng', 'destinationHospitalId', 'destinationName', 'etaMinutes', 'requestedAt', 'updatedAt']))
+        );
+      allow delete: if isValidId(ambulanceId) && isAdmin();
+    }
+
+    // /hospitals/{hospitalId} - Hospital readiness database with sample/simulated flags
+    match /hospitals/{hospitalId} {
+      allow get: if isValidId(hospitalId) && isVerified();
+      allow list: if isVerified();
+      allow create: if isValidId(hospitalId)
+        && isAdmin()
+        && isValidHospitalRecord(incoming(), hospitalId)
+        && incoming().keys().hasAll(['hospitalId', 'name', 'locationLabel', 'lat', 'lng', 'emergencyDeptAvailable', 'traumaCareAvailable', 'icuAvailable', 'traumaTeamAvailable', 'contactPhone', 'contactEmail', 'isSampleData', 'availabilityIsSimulated', 'dataSourceLabel', 'lastUpdatedBy', 'updatedAt'])
+        && incoming().keys().hasOnly(['hospitalId', 'name', 'locationLabel', 'lat', 'lng', 'emergencyDeptAvailable', 'traumaCareAvailable', 'icuAvailable', 'icuBedsReported', 'traumaTeamAvailable', 'contactPhone', 'contactEmail', 'isSampleData', 'availabilityIsSimulated', 'dataSourceLabel', 'lastUpdatedBy', 'updatedAt'])
+        && incoming().lastUpdatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(hospitalId)
+        && isValidHospitalRecord(incoming(), hospitalId)
+        && incoming().hospitalId == existing().hospitalId
+        && incoming().lastUpdatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isHospitalAdminFor(hospitalId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['emergencyDeptAvailable', 'traumaCareAvailable', 'icuAvailable', 'icuBedsReported', 'traumaTeamAvailable', 'contactPhone', 'contactEmail', 'availabilityIsSimulated', 'dataSourceLabel', 'lastUpdatedBy', 'updatedAt']))
+        );
+      allow delete: if isValidId(hospitalId) && isAdmin();
+    }
+
+    // /userDirectory/{userId} - PII-free user registry strictly for admin aggregate counts
+    match /userDirectory/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && incoming().keys().hasAll(['uid', 'locationConsent', 'hasVehicle', 'registeredAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'locationConsent', 'hasVehicle', 'registeredAt', 'updatedAt'])
+        && isValidUserDirectoryEntry(incoming(), userId)
+        && incoming().registeredAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserDirectoryEntry(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().registeredAt == existing().registeredAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['locationConsent', 'hasVehicle', 'updatedAt']);
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // /roadHazards/{hazardId} - Reported road hazards (verified users report; admins review & update)
+    match /roadHazards/{hazardId} {
+      allow get: if isValidId(hazardId) && isVerified();
+      allow list: if isVerified();
+      allow create: if isValidId(hazardId)
+        && isVerified()
+        && incoming().keys().hasAll(['hazardId', 'reportedBy', 'title', 'category', 'severity', 'locationLabel', 'description', 'lat', 'lng', 'status', 'weatherRelated', 'sourceInfo', 'isDemo', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['hazardId', 'reportedBy', 'title', 'category', 'severity', 'locationLabel', 'description', 'lat', 'lng', 'status', 'weatherRelated', 'sourceInfo', 'isDemo', 'createdAt', 'updatedAt'])
+        && isValidRoadHazard(incoming(), hazardId)
+        && incoming().reportedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (incoming().status == 'open' && incoming().isDemo == false));
+      allow update: if isValidId(hazardId)
+        && isAdmin()
+        && isValidRoadHazard(incoming(), hazardId)
+        && incoming().hazardId == existing().hazardId
+        && incoming().reportedBy == existing().reportedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'severity', 'locationLabel', 'description', 'lat', 'lng', 'status', 'weatherRelated', 'sourceInfo', 'isDemo', 'updatedAt']);
+      allow delete: if isValidId(hazardId) && isAdmin();
+    }
+
+    // /weatherRiskReports/{reportId} - Logged weather risk reports (real alerts or labeled demo data)
+    match /weatherRiskReports/{reportId} {
+      allow get: if isValidId(reportId) && isVerified();
+      allow list: if isVerified();
+      allow create: if isValidId(reportId)
+        && isVerified()
+        && incoming().keys().hasAll(['reportId', 'reportedBy', 'locationLabel', 'lat', 'lng', 'condition', 'severity', 'source', 'summary', 'isDemo', 'createdAt'])
+        && incoming().keys().hasOnly(['reportId', 'reportedBy', 'locationLabel', 'lat', 'lng', 'condition', 'severity', 'rainfallMm', 'windSpeedKmh', 'visibilityMeters', 'source', 'summary', 'isDemo', 'createdAt'])
+        && isValidWeatherRiskReport(incoming(), reportId)
+        && incoming().reportedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && (isAdmin() || incoming().isDemo == false);
+      allow update: if false;
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+  }
+}

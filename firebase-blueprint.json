@@ -1,0 +1,1035 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile, preferences, and optional emergency medical details.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Driver display name."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "User email address (private PII)."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Contact phone number (private PII)."
+        },
+        "bloodType": {
+          "type": "string",
+          "enum": ["", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"],
+          "maxLength": 10,
+          "description": "Optional blood group for emergency responders."
+        },
+        "allergies": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional known allergies."
+        },
+        "medicalNotes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional medical conditions or notes."
+        },
+        "locationConsent": {
+          "type": "boolean",
+          "description": "Explicit revocable consent for GPS location tracking."
+        },
+        "fcmEnabled": {
+          "type": "boolean",
+          "description": "Whether push notifications are enabled."
+        },
+        "vehicleMakeModel": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional voluntarily provided vehicle make and model."
+        },
+        "vehiclePlate": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Optional voluntarily provided vehicle license plate."
+        },
+        "vehicleColor": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional voluntarily provided vehicle color."
+        },
+        "contactsShareConsent": {
+          "type": "boolean",
+          "description": "Explicit revocable consent allowing emergency contacts to appear on the QR profile for authorized responders."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "name", "email", "phone", "locationConsent", "fcmEnabled", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Read-only RBAC flag marking an authorized administrator UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        }
+      },
+      "required": ["uid", "role"]
+    },
+    "ResponderRecord": {
+      "title": "ResponderRecord",
+      "description": "Admin-managed RBAC record authorizing a verified user as an emergency responder.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["responder"]
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "role", "organization", "grantedBy", "createdAt"]
+    },
+    "QrProfile": {
+      "title": "QrProfile",
+      "description": "Protected responder emergency profile keyed by a non-guessable 48-char hex token. Medical fields are empty when visibility is disabled.",
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "pattern": "^qr_[a-f0-9]{48}$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "consentAccepted": {
+          "type": "boolean"
+        },
+        "showName": {
+          "type": "boolean"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "showContacts": {
+          "type": "boolean"
+        },
+        "contacts": {
+          "type": "array",
+          "maxItems": 10
+        },
+        "showBloodGroup": {
+          "type": "boolean"
+        },
+        "bloodGroup": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "showMedicalAlerts": {
+          "type": "boolean"
+        },
+        "medicalAlerts": {
+          "type": "string",
+          "maxLength": 850
+        },
+        "showVehicleDetails": {
+          "type": "boolean"
+        },
+        "vehicleMakeModel": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "vehiclePlate": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "vehicleColor": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "token",
+        "ownerId",
+        "enabled",
+        "consentAccepted",
+        "showName",
+        "displayName",
+        "showContacts",
+        "contacts",
+        "showBloodGroup",
+        "bloodGroup",
+        "showMedicalAlerts",
+        "medicalAlerts",
+        "showVehicleDetails",
+        "vehicleMakeModel",
+        "vehiclePlate",
+        "vehicleColor",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EmergencyContact": {
+      "title": "EmergencyContact",
+      "description": "Trusted emergency contact belonging to a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30
+        },
+        "relationship": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "isPrimary": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "name", "phone", "relationship", "isPrimary", "createdAt", "updatedAt"]
+    },
+    "Journey": {
+      "title": "Journey",
+      "description": "A recorded driver trip session.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "completed"]
+        },
+        "startLat": {
+          "type": "number"
+        },
+        "startLng": {
+          "type": "number"
+        },
+        "endLat": {
+          "type": "number"
+        },
+        "endLng": {
+          "type": "number"
+        },
+        "lastRiskStatus": {
+          "type": "string",
+          "enum": ["safe", "warning", "emergency"]
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "status", "startLat", "startLng", "lastRiskStatus", "startedAt", "updatedAt"]
+    },
+    "EmergencyEvent": {
+      "title": "EmergencyEvent",
+      "description": "Emergency SOS trigger and false-alarm cancellation log.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["countdown", "active", "cancelled_false_alarm", "resolved"]
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "triggerSource": {
+          "type": "string",
+          "enum": ["manual_sos", "crash_detection", "test_crash_detection"],
+          "description": "Origin of the emergency incident."
+        },
+        "isTestEvent": {
+          "type": "boolean",
+          "description": "True when triggered via TEST CRASH DETECTION prototype simulation."
+        },
+        "peakAccelMs2": {
+          "type": "number",
+          "description": "Peak linear acceleration magnitude in m/s² at detection time."
+        },
+        "peakGyroDegPerSec": {
+          "type": "number",
+          "description": "Peak angular velocity magnitude in deg/s at detection time."
+        },
+        "signalsTriggered": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Summary of sensor signals that matched the detection threshold."
+        },
+        "sensorConfidence": {
+          "type": "string",
+          "enum": ["multi_sensor", "accelerometer_only", "simulated", "manual"],
+          "description": "Sensor modality level behind the alert."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "resolvedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "status", "notes", "createdAt", "updatedAt"]
+    },
+    "RiskZone": {
+      "title": "RiskZone",
+      "description": "Road hazard or safety zone marker managed by authorized administrators.",
+      "type": "object",
+      "properties": {
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "accident_prone",
+            "dangerous_curve",
+            "narrow_road",
+            "poor_road_condition",
+            "school_zone",
+            "hospital_zone",
+            "highway_junction",
+            "pedestrian_crossing"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["high", "moderate", "caution", "safe"]
+        },
+        "locationLabel": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "sourceInfo": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "recommendedSpeedKmh": {
+          "type": "number",
+          "description": "Optional admin-configured advisory speed recommendation in km/h (5-160)."
+        },
+        "speedDataVerified": {
+          "type": "boolean",
+          "description": "True only when speed recommendation comes from verified road data."
+        },
+        "geometryType": {
+          "type": "string",
+          "enum": ["none", "sharp_curve", "junction", "road_bend", "narrow_road", "steep_slope"],
+          "description": "Road geometry classification for curve and slope warnings."
+        },
+        "geometryIsDemo": {
+          "type": "boolean",
+          "description": "True when road geometry metadata is synthetic demo data."
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "createdBy",
+        "title",
+        "category",
+        "severity",
+        "locationLabel",
+        "description",
+        "sourceInfo",
+        "isDemo",
+        "lat",
+        "lng",
+        "verified",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VolunteerProfile": {
+      "title": "VolunteerProfile",
+      "description": "Private First Aid Volunteer registration record containing phone PII, training credentials, verification status, and optional FCM token. Self-verification is blocked by rules.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "firstAidTraining": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "certificationId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "hasFirstAidTraining": {
+          "type": "boolean"
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["pending", "verified", "rejected", "revoked"]
+        },
+        "authorized": {
+          "type": "boolean"
+        },
+        "isTestVolunteer": {
+          "type": "boolean"
+        },
+        "availability": {
+          "type": "string",
+          "enum": ["available", "unavailable", "request_received", "accepted", "en_route", "arrived", "completed"]
+        },
+        "locationConsent": {
+          "type": "boolean"
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "fcmToken": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "phone",
+        "bio",
+        "firstAidTraining",
+        "certificationId",
+        "hasFirstAidTraining",
+        "verificationStatus",
+        "authorized",
+        "isTestVolunteer",
+        "availability",
+        "locationConsent",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VolunteerDirectoryEntry": {
+      "title": "VolunteerDirectoryEntry",
+      "description": "PII-free dispatch directory entry for admin-verified, trained, authorized First Aid Volunteers. Excludes phone, email, and FCM tokens.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "trainingLabel": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "hasFirstAidTraining": {
+          "type": "boolean"
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["verified", "revoked"]
+        },
+        "authorized": {
+          "type": "boolean"
+        },
+        "isTestVolunteer": {
+          "type": "boolean"
+        },
+        "availability": {
+          "type": "string",
+          "enum": ["available", "unavailable", "request_received", "accepted", "en_route", "arrived", "completed"]
+        },
+        "locationConsent": {
+          "type": "boolean"
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "trainingLabel",
+        "hasFirstAidTraining",
+        "verificationStatus",
+        "authorized",
+        "isTestVolunteer",
+        "availability",
+        "locationConsent",
+        "updatedAt"
+      ]
+    },
+    "DispatchIncident": {
+      "title": "DispatchIncident",
+      "description": "Emergency dispatch request broadcast to nearby verified volunteers. Contains ZERO victim medical information or private contact PII.",
+      "type": "object",
+      "properties": {
+        "incidentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "active", "resolved", "cancelled"]
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "radiusKm": {
+          "type": "number"
+        },
+        "isTestEvent": {
+          "type": "boolean"
+        },
+        "triggerSource": {
+          "type": "string",
+          "enum": ["manual_sos", "crash_detection", "test_crash_detection", "rescuemesh_test"]
+        },
+        "emergencyEventId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "fcmStatus": {
+          "type": "string",
+          "enum": ["pending", "sent", "not_configured", "no_tokens", "failed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "resolvedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "incidentId",
+        "ownerId",
+        "status",
+        "lat",
+        "lng",
+        "radiusKm",
+        "isTestEvent",
+        "triggerSource",
+        "fcmStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DispatchResponse": {
+      "title": "DispatchResponse",
+      "description": "Real-time response tracking record linking a DispatchIncident to a verified authorized volunteer. Zero victim medical data.",
+      "type": "object",
+      "properties": {
+        "responseId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "incidentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "incidentOwnerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "volunteerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "volunteerName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "trainingLabel": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "isTestVolunteer": {
+          "type": "boolean"
+        },
+        "isTestIncident": {
+          "type": "boolean"
+        },
+        "distanceKm": {
+          "type": "number"
+        },
+        "incidentLat": {
+          "type": "number"
+        },
+        "incidentLng": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["request_received", "accepted", "declined", "en_route", "arrived", "completed"]
+        },
+        "fcmDeliveryStatus": {
+          "type": "string",
+          "enum": ["pending", "sent", "not_configured", "no_token", "failed"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "responseId",
+        "incidentId",
+        "incidentOwnerId",
+        "volunteerId",
+        "volunteerName",
+        "trainingLabel",
+        "isTestVolunteer",
+        "isTestIncident",
+        "distanceKm",
+        "incidentLat",
+        "incidentLng",
+        "status",
+        "fcmDeliveryStatus",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AmbulanceOperatorRecord": {
+      "title": "AmbulanceOperatorRecord",
+      "description": "Admin-managed RBAC record authorizing a verified user as an ambulance operator.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["ambulance_operator"] },
+        "organization": { "type": "string", "maxLength": 120 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "organization", "grantedBy", "createdAt"]
+    },
+    "HospitalAdminRecord": {
+      "title": "HospitalAdminRecord",
+      "description": "Admin-managed RBAC record authorizing a verified user to update readiness for a specific hospital.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["hospital_admin"] },
+        "hospitalId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organization": { "type": "string", "maxLength": 120 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "hospitalId", "organization", "grantedBy", "createdAt"]
+    },
+    "AmbulanceUnit": {
+      "title": "AmbulanceUnit",
+      "description": "Ambulance unit operational state, live or clearly labeled simulated GPS location, and dispatch assignment.",
+      "type": "object",
+      "properties": {
+        "ambulanceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "operatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverName": { "type": "string", "maxLength": 100 },
+        "driverCallsign": { "type": "string", "maxLength": 60 },
+        "availability": { "type": "string", "enum": ["available", "requested", "assigned", "en_route", "arrived", "completed", "offline"] },
+        "requestStatus": { "type": "string", "enum": ["none", "pending", "accepted", "rejected"] },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "assignedIncidentId": { "type": "string", "maxLength": 128 },
+        "assignedOwnerId": { "type": "string", "maxLength": 128 },
+        "incidentLat": { "type": "number" },
+        "incidentLng": { "type": "number" },
+        "destinationHospitalId": { "type": "string", "maxLength": 128 },
+        "destinationName": { "type": "string", "maxLength": 120 },
+        "etaMinutes": { "type": "number" },
+        "requestedAt": { "type": "string", "format": "date-time" },
+        "acceptedAt": { "type": "string", "format": "date-time" },
+        "arrivedAt": { "type": "string", "format": "date-time" },
+        "isSimulated": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ambulanceId",
+        "operatorId",
+        "driverName",
+        "driverCallsign",
+        "availability",
+        "requestStatus",
+        "lat",
+        "lng",
+        "assignedIncidentId",
+        "assignedOwnerId",
+        "destinationHospitalId",
+        "destinationName",
+        "isSimulated",
+        "isDemo",
+        "updatedAt"
+      ]
+    },
+    "HospitalRecord": {
+      "title": "HospitalRecord",
+      "description": "Hospital emergency readiness record with explicit sample/simulated availability flags. Never fabricates live ICU counts.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "locationLabel": { "type": "string", "maxLength": 180 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "emergencyDeptAvailable": { "type": "boolean" },
+        "traumaCareAvailable": { "type": "boolean" },
+        "icuAvailable": { "type": "boolean" },
+        "icuBedsReported": { "type": "number" },
+        "traumaTeamAvailable": { "type": "boolean" },
+        "contactPhone": { "type": "string", "maxLength": 40 },
+        "contactEmail": { "type": "string", "maxLength": 120 },
+        "isSampleData": { "type": "boolean" },
+        "availabilityIsSimulated": { "type": "boolean" },
+        "dataSourceLabel": { "type": "string", "maxLength": 180 },
+        "lastUpdatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hospitalId",
+        "name",
+        "locationLabel",
+        "lat",
+        "lng",
+        "emergencyDeptAvailable",
+        "traumaCareAvailable",
+        "icuAvailable",
+        "traumaTeamAvailable",
+        "contactPhone",
+        "contactEmail",
+        "isSampleData",
+        "availabilityIsSimulated",
+        "dataSourceLabel",
+        "lastUpdatedBy",
+        "updatedAt"
+      ]
+    },
+    "UserDirectoryEntry": {
+      "title": "UserDirectoryEntry",
+      "description": "PII-free registered user counter entry used strictly by administrators for aggregate dashboard counts. Excludes email, phone, name, and medical details.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "locationConsent": { "type": "boolean" },
+        "hasVehicle": { "type": "boolean" },
+        "registeredAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "locationConsent", "hasVehicle", "registeredAt", "updatedAt"]
+    },
+    "RoadHazard": {
+      "title": "RoadHazard",
+      "description": "User- or admin-reported road hazard with review workflow status and optional weather flag.",
+      "type": "object",
+      "properties": {
+        "hazardId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": {
+          "type": "string",
+          "enum": ["accident_prone", "dangerous_curve", "narrow_road", "poor_road_condition", "school_zone", "hospital_zone", "highway_junction", "pedestrian_crossing"]
+        },
+        "severity": { "type": "string", "enum": ["high", "moderate", "caution", "safe"] },
+        "locationLabel": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 300 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "investigating", "resolved", "dismissed"] },
+        "weatherRelated": { "type": "boolean" },
+        "sourceInfo": { "type": "string", "maxLength": 160 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hazardId", "reportedBy", "title", "category", "severity", "locationLabel", "description", "lat", "lng", "status", "weatherRelated", "sourceInfo", "isDemo", "createdAt", "updatedAt"]
+    },
+    "WeatherRiskReport": {
+      "title": "WeatherRiskReport",
+      "description": "Logged weather-related driving risk report derived from live weather alerts or clearly labeled DEMO DATA.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "locationLabel": { "type": "string", "maxLength": 160 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "condition": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "severity": { "type": "string", "enum": ["high", "moderate", "caution"] },
+        "rainfallMm": { "type": "number" },
+        "windSpeedKmh": { "type": "number" },
+        "visibilityMeters": { "type": "number" },
+        "source": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 300 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "reportedBy", "locationLabel", "lat", "lng", "condition", "severity", "source", "summary", "isDemo", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and private medical/contact data."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role assignment documents managed outside client SDKs."
+    },
+    "/users/{userId}/emergencyContacts/{contactId}": {
+      "schema": { "$ref": "#/entities/EmergencyContact" },
+      "description": "Owner-only emergency contacts nested under the user document."
+    },
+    "/users/{userId}/journeys/{journeyId}": {
+      "schema": { "$ref": "#/entities/Journey" },
+      "description": "Owner-only journey history and active trip tracking."
+    },
+    "/users/{userId}/emergencies/{emergencyId}": {
+      "schema": { "$ref": "#/entities/EmergencyEvent" },
+      "description": "Owner-only emergency SOS logs and cancellation history."
+    },
+    "/riskZones/{zoneId}": {
+      "schema": { "$ref": "#/entities/RiskZone" },
+      "description": "Road hazard and safety zone markers managed by authorized administrators."
+    },
+    "/responders/{responderId}": {
+      "schema": { "$ref": "#/entities/ResponderRecord" },
+      "description": "Admin-managed authorized emergency responder role records."
+    },
+    "/qrProfiles/{tokenId}": {
+      "schema": { "$ref": "#/entities/QrProfile" },
+      "description": "Non-guessable emergency QR profile readable only by owner, authorized responders, or admins."
+    },
+    "/volunteers/{volunteerId}": {
+      "schema": { "$ref": "#/entities/VolunteerProfile" },
+      "description": "Private First Aid Volunteer registration, phone PII, training details, and FCM token."
+    },
+    "/volunteerDirectory/{volunteerId}": {
+      "schema": { "$ref": "#/entities/VolunteerDirectoryEntry" },
+      "description": "PII-free directory of admin-verified, trained, authorized First Aid Volunteers for proximity matching."
+    },
+    "/dispatchIncidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/DispatchIncident" },
+      "description": "Active RescueMesh emergency incidents containing location/radius only — zero victim medical data."
+    },
+    "/dispatchResponses/{responseId}": {
+      "schema": { "$ref": "#/entities/DispatchResponse" },
+      "description": "Real-time RescueMesh volunteer response records linking incidents and verified volunteers."
+    },
+    "/ambulanceOperators/{operatorId}": {
+      "schema": { "$ref": "#/entities/AmbulanceOperatorRecord" },
+      "description": "Admin-managed authorized ambulance operator RBAC records."
+    },
+    "/hospitalAdmins/{hospitalAdminId}": {
+      "schema": { "$ref": "#/entities/HospitalAdminRecord" },
+      "description": "Admin-managed hospital administrator RBAC records scoped to a hospitalId."
+    },
+    "/ambulances/{ambulanceId}": {
+      "schema": { "$ref": "#/entities/AmbulanceUnit" },
+      "description": "Ambulance units, GPS positions (real or clearly labeled simulated), and dispatch state."
+    },
+    "/hospitals/{hospitalId}": {
+      "schema": { "$ref": "#/entities/HospitalRecord" },
+      "description": "Hospital readiness database with explicit sample/simulated availability labels."
+    },
+    "/userDirectory/{userId}": {
+      "schema": { "$ref": "#/entities/UserDirectoryEntry" },
+      "description": "PII-free registered user counter records readable by administrators."
+    },
+    "/roadHazards/{hazardId}": {
+      "schema": { "$ref": "#/entities/RoadHazard" },
+      "description": "Reported road hazards managed and updated by authorized administrators."
+    },
+    "/weatherRiskReports/{reportId}": {
+      "schema": { "$ref": "#/entities/WeatherRiskReport" },
+      "description": "Weather-related road risk reports logged from real alerts or clearly labeled demo data."
+    }
+  }
+}
